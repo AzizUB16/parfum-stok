@@ -1,0 +1,17 @@
+{
+  "name": "hl-parfum-stok",
+  "version": "1.0.0",
+  "description": "Aplikasi web pengelolaan stok bahan baku HL Parfum (UAS Dasar Pemrograman TRPL)",
+  "scripts": {
+    "start": "npm run build && npx serve .",
+    "build": "esbuild src/index.ts --bundle --outfile=dist/app.js --external:fs --external:path --target=es2020",
+    "test": "ts-node tests/uji.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.0",
+    "esbuild": "^0.21.0"
+  }
+}
