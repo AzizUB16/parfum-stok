@@ -4,7 +4,7 @@
 // aturan bisnis tetap dikerjakan modul logika.
 // ============================================================
 import { DataAplikasi, HasilProses, KomponenResep } from "./types";
-import { cariBahanById, hapusBahan, tambahBahan, ubahBahan } from "./bahan";
+import { cariBahanById, hapusBahan, tambahBahan, ubahBahan, ubahHargaBahan } from "./bahan";
 import { catatOpname, catatStokKeluar, catatStokMasuk } from "./stok";
 import { catatRacikan, hapusResep, simpanResep } from "./resep";
 import { daftarKategori, parseAngkaNonNegatif, parseAngkaPositif, parseKategori, tanggalHariIni, tentukanSatuan, validasiTanggal } from "./validasi";
@@ -17,12 +17,26 @@ export function menuStokMasuk(data: DataAplikasi, id: string): Promise<boolean> 
   const b = cariBahanById(data, id);
   if (!b) { tampilToast("Bahan tidak ditemukan."); return Promise.resolve(false); }
   return tanyaForm(`Stok masuk: ${b.nama}`, [TGL, { k: "j", l: `Jumlah (${b.satuan})`, mode: "decimal" },
-    { k: "h", l: "Harga beli (opsional)", mode: "decimal", half: true }, { k: "s", l: "Supplier (opsional)", half: true }], (v) => {
+    { k: "h", l: "Total harga beli (opsional, Rp)", mode: "decimal", half: true }, { k: "s", l: "Supplier (opsional)", half: true }], (v) => {
     const t = validasiTanggal(v.t); if (t === null) return salah("Tanggal tidak valid.");
     const j = parseAngkaPositif(v.j); if (j === null) return salah("Jumlah harus angka lebih dari 0.");
-    const h = v.h.trim() === "" ? 0 : parseAngkaNonNegatif(v.h); if (h === null) return salah("Harga beli harus angka, minimal 0.");
+    const h = v.h.trim() === "" ? 0 : parseAngkaNonNegatif(v.h); if (h === null) return salah("Total harga beli harus angka, minimal 0.");
     return catatStokMasuk(data, id, j, h, v.s, t);
   });
+}
+
+// Atur harga acuan secara manual agar HPP tetap bisa dihitung untuk stok awal
+// dan dapat diperbarui kapan pun harga pasar/supplier berubah.
+export function menuUbahHargaBahan(data: DataAplikasi, id: string): Promise<boolean> {
+  const b = cariBahanById(data, id);
+  if (!b) { tampilToast("Bahan tidak ditemukan."); return Promise.resolve(false); }
+  return tanyaForm(`Harga modal acuan: ${b.nama}`, [
+    { k: "h", l: `Harga per ${b.satuan} (Rp)`, v: b.hargaPerUnit === undefined ? "" : String(b.hargaPerUnit), mode: "decimal" },
+  ], (v) => {
+    const harga = parseAngkaPositif(v.h);
+    if (harga === null) return salah("Harga per satuan harus angka lebih dari 0.");
+    return ubahHargaBahan(data, id, harga);
+  }, "Simpan harga");
 }
 
 export function menuPemakaian(data: DataAplikasi, id: string): Promise<boolean> {
@@ -73,7 +87,6 @@ export async function menuHapusBahan(data: DataAplikasi, id: string): Promise<bo
   return h.sukses;
 }
 
-// kunciResep berbentuk "Varian|ukuran", contoh "Vanilla|50"
 export function menuRacikan(data: DataAplikasi, kunciResep: string, botolTeks: string): HasilProses {
   const [varian, ukuran] = kunciResep.split("|");
   const n = parseAngkaPositif(botolTeks);

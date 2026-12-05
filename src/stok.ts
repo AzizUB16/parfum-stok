@@ -6,36 +6,30 @@ import { Bahan, DataAplikasi, HasilOpname, HasilProses, StatusStok, Transaksi } 
 import { buatIdBaru, cariBahanById } from "./bahan";
 import { bulatkan } from "./validasi";
 
-// Menentukan status stok. BR-05
 export function hitungStatus(bahan: Bahan): StatusStok {
   if (bahan.stok <= 0) return "HABIS";
   if (bahan.stok <= bahan.stokMinimum) return "MENIPIS";
   return "AMAN";
 }
 
-// Mengumpulkan semua bahan yang MENIPIS atau HABIS (FR-07)
 export function cekStokMenipis(data: DataAplikasi): Bahan[] {
   const hasil: Bahan[] = [];
-  for (const bahan of data.bahan) {
-    if (hitungStatus(bahan) !== "AMAN") hasil.push(bahan);
-  }
+  for (const bahan of data.bahan) if (hitungStatus(bahan) !== "AMAN") hasil.push(bahan);
   return hasil;
 }
 
-// Pengaruh satu transaksi terhadap stok (+ menambah, - mengurangi)
 export function nilaiBersih(t: Transaksi): number {
   if (t.jenis === "MASUK") return t.jumlah;
   if (t.jenis === "KELUAR") return -t.jumlah;
-  return t.jumlah; // PENYESUAIAN sudah bertanda
+  return t.jumlah;
 }
 
-// Mencatat satu transaksi ke riwayat
 function tambahRiwayat(data: DataAplikasi, transaksi: Omit<Transaksi, "id">): void {
   const id = buatIdBaru("T", data.transaksi.map((t) => t.id));
   data.transaksi.push({ id, ...transaksi });
 }
 
-// Stok masuk / pembelian (FR-03). Aturan: BR-02
+// Stok masuk / pembelian. Harga beli adalah total biaya untuk jumlah yang masuk.
 export function catatStokMasuk(
   data: DataAplikasi,
   idBahan: string,
@@ -47,9 +41,12 @@ export function catatStokMasuk(
   const bahan = cariBahanById(data, idBahan);
   if (!bahan) return { sukses: false, pesan: "Bahan tidak ditemukan." };
   if (!(jumlah > 0)) return { sukses: false, pesan: "Jumlah harus lebih dari 0." };
-  if (!(hargaBeli >= 0)) return { sukses: false, pesan: "Harga beli tidak boleh negatif." };
+  if (!Number.isFinite(hargaBeli) || hargaBeli < 0) return { sukses: false, pesan: "Harga beli tidak boleh negatif." };
 
   bahan.stok = bulatkan(bahan.stok + jumlah);
+  // Harga total pembelian dibagi jumlah menghasilkan harga modal per ml/pcs.
+  // Harga kosong/0 tidak menghapus harga acuan yang sebelumnya sudah diatur.
+  if (hargaBeli > 0) bahan.hargaPerUnit = hargaBeli / jumlah;
   tambahRiwayat(data, {
     idBahan: bahan.id,
     jenis: "MASUK",
@@ -64,7 +61,6 @@ export function catatStokMasuk(
   };
 }
 
-// Stok keluar manual / pemakaian (FR-04, FR-05). Aturan: BR-02, BR-03
 export function catatStokKeluar(
   data: DataAplikasi,
   idBahan: string,
@@ -76,12 +72,8 @@ export function catatStokKeluar(
   if (!bahan) return { sukses: false, pesan: "Bahan tidak ditemukan." };
   if (!(jumlah > 0)) return { sukses: false, pesan: "Jumlah harus lebih dari 0." };
   if (jumlah > bahan.stok) {
-    return {
-      sukses: false,
-      pesan: `Stok ${bahan.nama} tidak cukup (sisa ${bahan.stok} ${bahan.satuan}, diminta ${jumlah}).`,
-    };
+    return { sukses: false, pesan: `Stok ${bahan.nama} tidak cukup (sisa ${bahan.stok} ${bahan.satuan}, diminta ${jumlah}).` };
   }
-
   bahan.stok = bulatkan(bahan.stok - jumlah);
   tambahRiwayat(data, {
     idBahan: bahan.id,
@@ -90,30 +82,16 @@ export function catatStokKeluar(
     tanggal,
     keterangan: keterangan.trim() || "Pemakaian manual",
   });
-  return {
-    sukses: true,
-    pesan: `Stok ${bahan.nama} berkurang ${jumlah} ${bahan.satuan}. Sisa: ${bahan.stok} ${bahan.satuan}.`,
-  };
+  return { sukses: true, pesan: `Stok ${bahan.nama} berkurang ${jumlah} ${bahan.satuan}. Sisa: ${bahan.stok} ${bahan.satuan}.` };
 }
 
-// Stok opname: samakan stok sistem dengan hasil hitung fisik (FR-10)
-export function catatOpname(
-  data: DataAplikasi,
-  idBahan: string,
-  stokFisik: number,
-  tanggal: string
-): HasilOpname {
+export function catatOpname(data: DataAplikasi, idBahan: string, stokFisik: number, tanggal: string): HasilOpname {
   const bahan = cariBahanById(data, idBahan);
   if (!bahan) return { sukses: false, pesan: "Bahan tidak ditemukan.", selisih: 0 };
-  if (!(stokFisik >= 0)) {
-    return { sukses: false, pesan: "Stok fisik tidak boleh negatif.", selisih: 0 };
-  }
+  if (!(stokFisik >= 0)) return { sukses: false, pesan: "Stok fisik tidak boleh negatif.", selisih: 0 };
 
   const selisih = bulatkan(stokFisik - bahan.stok);
-  if (selisih === 0) {
-    return { sukses: true, pesan: `Stok ${bahan.nama} sudah sesuai (selisih 0).`, selisih: 0 };
-  }
-
+  if (selisih === 0) return { sukses: true, pesan: `Stok ${bahan.nama} sudah sesuai (selisih 0).`, selisih: 0 };
   tambahRiwayat(data, {
     idBahan: bahan.id,
     jenis: "PENYESUAIAN",

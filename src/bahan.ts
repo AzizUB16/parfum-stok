@@ -26,9 +26,7 @@ export function cariBahan(data: DataAplikasi, kataKunci: string): Bahan[] {
   const kunci = kataKunci.trim().toLowerCase();
   const hasil: Bahan[] = [];
   for (const bahan of data.bahan) {
-    const cocok =
-      bahan.nama.toLowerCase().includes(kunci) ||
-      bahan.kategori.toLowerCase().includes(kunci);
+    const cocok = bahan.nama.toLowerCase().includes(kunci) || bahan.kategori.toLowerCase().includes(kunci);
     if (cocok) hasil.push(bahan);
   }
   return hasil;
@@ -44,9 +42,7 @@ export function tambahBahan(
   stokMinimum: number
 ): HasilProses {
   const namaBersih = nama.trim();
-  if (namaBersih === "") {
-    return { sukses: false, pesan: "Nama bahan tidak boleh kosong." };
-  }
+  if (namaBersih === "") return { sukses: false, pesan: "Nama bahan tidak boleh kosong." };
   for (const bahan of data.bahan) {
     if (bahan.nama.toLowerCase() === namaBersih.toLowerCase()) {
       return { sukses: false, pesan: `Bahan "${bahan.nama}" sudah terdaftar (${bahan.id}).` };
@@ -56,15 +52,19 @@ export function tambahBahan(
     return { sukses: false, pesan: "Stok awal dan batas minimum tidak boleh negatif." };
   }
   const idBaru = buatIdBaru("B", data.bahan.map((b) => b.id));
-  data.bahan.push({
-    id: idBaru,
-    nama: namaBersih,
-    kategori,
-    satuan,
-    stok: stokAwal,
-    stokMinimum,
-  });
+  data.bahan.push({ id: idBaru, nama: namaBersih, kategori, satuan, stok: stokAwal, stokMinimum });
   return { sukses: true, pesan: `Bahan "${namaBersih}" ditambahkan dengan ID ${idBaru}.` };
+}
+
+// Menetapkan harga modal acuan saat ini per satuan (ml/pcs), dapat diperbarui mengikuti harga pasar.
+export function ubahHargaBahan(data: DataAplikasi, id: string, hargaPerUnit: number): HasilProses {
+  const bahan = cariBahanById(data, id);
+  if (!bahan) return { sukses: false, pesan: "Bahan tidak ditemukan." };
+  if (!Number.isFinite(hargaPerUnit) || hargaPerUnit <= 0) {
+    return { sukses: false, pesan: "Harga per satuan harus lebih dari 0." };
+  }
+  bahan.hargaPerUnit = hargaPerUnit;
+  return { sukses: true, pesan: `Harga HPP ${bahan.nama} diperbarui.` };
 }
 
 // Mengubah nama dan/atau batas minimum. Nilai kosong/null = tidak diubah.
@@ -87,9 +87,7 @@ export function ubahBahan(
     bahan.nama = nama;
   }
   if (stokMinimumBaru !== null) {
-    if (stokMinimumBaru < 0) {
-      return { sukses: false, pesan: "Batas minimum tidak boleh negatif." };
-    }
+    if (stokMinimumBaru < 0) return { sukses: false, pesan: "Batas minimum tidak boleh negatif." };
     bahan.stokMinimum = stokMinimumBaru;
   }
   return { sukses: true, pesan: `Data ${bahan.id} diperbarui.` };
@@ -103,18 +101,12 @@ export function hapusBahan(data: DataAplikasi, id: string, sudahKonfirmasi: bool
   for (const resep of data.resep) {
     for (const komponen of resep.komponen) {
       if (komponen.idBahan === bahan.id) {
-        return {
-          sukses: false,
-          pesan: `Tidak bisa dihapus: dipakai resep ${resep.varian} ${resep.ukuranMl} ml.`,
-        };
+        return { sukses: false, pesan: `Tidak bisa dihapus: dipakai resep ${resep.varian} ${resep.ukuranMl} ml.` };
       }
     }
   }
 
-  let punyaRiwayat = false;
-  for (const t of data.transaksi) {
-    if (t.idBahan === bahan.id) punyaRiwayat = true;
-  }
+  const punyaRiwayat = data.transaksi.some((t) => t.idBahan === bahan.id);
   if (punyaRiwayat && !sudahKonfirmasi) {
     return { sukses: false, pesan: "Bahan punya riwayat transaksi. Perlu konfirmasi untuk menghapus." };
   }
