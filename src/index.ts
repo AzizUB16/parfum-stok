@@ -7,7 +7,7 @@ import { JALUR_DATA, muatData, simpanData } from "./storage";
 import { dataAwal } from "./dataAwal";
 import { buatLaporan, daftarBelanja } from "./laporan";
 import { tanggalHariIni, validasiTanggal } from "./validasi";
-import { menuHapusBahan, menuHapusResep, menuOpname, menuPemakaian, menuRacikan, menuStokMasuk, menuTambahBahan, menuTambahResep, menuUbahBahan } from "./menu";
+import { menuHapusBahan, menuHapusResep, menuOpname, menuPemakaian, menuRacikan, menuStokMasuk, menuTambahBahan, menuTambahResep, menuUbahBahan, menuUbahHargaBahan } from "./menu";
 import { htmlBelanja, htmlFilterLaporan, htmlLaporan, htmlPratinjau, htmlRacik, htmlRingkasan, htmlRiwayat, htmlStok } from "./tampilan";
 import { htmlHpp } from "./hpp";
 import { tampilToast, tanyaForm } from "./input";
@@ -64,6 +64,7 @@ document.addEventListener("click", (e) => {
   const id = t.dataset.id ?? "";
   switch (t.dataset.a) {
     case "in": void jalankan(menuStokMasuk(data, id)); break;
+    case "price": void jalankan(menuUbahHargaBahan(data, id)); break;
     case "out": void jalankan(menuPemakaian(data, id)); break;
     case "opn": void jalankan(menuOpname(data, id)); break;
     case "add": void jalankan(menuTambahBahan(data)); break;

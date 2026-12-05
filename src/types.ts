@@ -16,6 +16,7 @@ export interface Bahan {
   satuan: Satuan;
   stok: number;        // sisa stok saat ini
   stokMinimum: number; // batas minimum sebelum dianggap menipis
+  hargaPerUnit?: number; // harga modal acuan terkini per ml/pcs untuk kalkulasi HPP
 }
 
 // Satu kejadian perubahan stok (riwayat)
@@ -26,7 +27,7 @@ export interface Transaksi {
   jumlah: number;      // MASUK/KELUAR: selalu positif. PENYESUAIAN: bertanda (+/-)
   tanggal: string;     // format YYYY-MM-DD
   keterangan?: string;
-  hargaBeli?: number;  // hanya untuk MASUK
+  hargaBeli?: number;  // total harga pembelian untuk jumlah yang masuk
   supplier?: string;   // hanya untuk MASUK
 }
 
@@ -53,7 +54,6 @@ export interface HasilOpname extends HasilProses {
   selisih: number;
 }
 
-// Satu baris laporan stok
 export interface BarisLaporan {
   nama: string;
   satuan: Satuan;
@@ -64,7 +64,6 @@ export interface BarisLaporan {
   stokAkhir: number;
 }
 
-// Satu baris daftar belanja
 export interface BarisBelanja {
   nama: string;
   satuan: Satuan;

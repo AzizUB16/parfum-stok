@@ -1,45 +1,46 @@
 // ============================================================
-// hpp.ts - Tampilan dan kalkulasi HPP dari data aplikasi
+// hpp.ts - Kalkulasi HPP resep berdasarkan harga modal acuan
 // ============================================================
-import { DataAplikasi, Resep, Transaksi } from "./types";
+import { DataAplikasi, Resep } from "./types";
 import { cariBahanById } from "./bahan";
 import { esc } from "./tampilan";
 
-interface BiayaKomponen {
+export interface BiayaKomponen {
   nama: string;
   jumlah: number;
   satuan: string;
   hargaUnit: number | null;
   subtotal: number | null;
-  catatan?: string;
+}
+
+export interface HasilHpp {
+  biaya: BiayaKomponen[];
+  total: number | null;
 }
 
 const rupiah = (angka: number): string => new Intl.NumberFormat("id-ID", {
   style: "currency", currency: "IDR", maximumFractionDigits: 0,
 }).format(angka);
 
-function pembelianTerakhir(data: DataAplikasi, idBahan: string): Transaksi | undefined {
-  // Riwayat ditambahkan berurutan; pembelian terbaru menjadi entri terakhir.
-  for (let i = data.transaksi.length - 1; i >= 0; i--) {
-    const transaksi = data.transaksi[i];
-    if (transaksi.idBahan === idBahan && transaksi.jenis === "MASUK") return transaksi;
-  }
-  return undefined;
-}
-
-function rincianBiaya(data: DataAplikasi, resep: Resep): BiayaKomponen[] {
-  return resep.komponen.map((komponen) => {
+// Menghitung biaya resep memakai harga modal acuan per ml/pcs.
+// null berarti setidaknya satu bahan belum memiliki harga.
+export function hitungHpp(data: DataAplikasi, resep: Resep): HasilHpp {
+  const biaya = resep.komponen.map((komponen): BiayaKomponen => {
     const bahan = cariBahanById(data, komponen.idBahan);
-    if (!bahan) {
-      return { nama: komponen.idBahan, jumlah: komponen.jumlah, satuan: "", hargaUnit: null, subtotal: null, catatan: "Bahan tidak ditemukan" };
+    if (!bahan || !Number.isFinite(bahan.hargaPerUnit) || !(bahan.hargaPerUnit! > 0)) {
+      return {
+        nama: bahan?.nama ?? komponen.idBahan,
+        jumlah: komponen.jumlah,
+        satuan: bahan?.satuan ?? "",
+        hargaUnit: null,
+        subtotal: null,
+      };
     }
-    const pembelian = pembelianTerakhir(data, bahan.id);
-    if (!pembelian || !(pembelian.hargaBeli && pembelian.hargaBeli > 0) || !(pembelian.jumlah > 0)) {
-      return { nama: bahan.nama, jumlah: komponen.jumlah, satuan: bahan.satuan, hargaUnit: null, subtotal: null, catatan: "Harga pembelian belum dicatat" };
-    }
-    const hargaUnit = pembelian.hargaBeli / pembelian.jumlah;
+    const hargaUnit = bahan.hargaPerUnit!;
     return { nama: bahan.nama, jumlah: komponen.jumlah, satuan: bahan.satuan, hargaUnit, subtotal: komponen.jumlah * hargaUnit };
   });
+  const lengkap = biaya.every((item) => item.subtotal !== null);
+  return { biaya, total: lengkap ? biaya.reduce((sum, item) => sum + item.subtotal!, 0) : null };
 }
 
 const kunciResep = (resep: Resep): string => `${resep.varian}|${resep.ukuranMl}`;
@@ -54,23 +55,19 @@ export function htmlHpp(data: DataAplikasi, pilihan: string): string {
     const key = kunciResep(item);
     return `<option value="${esc(key)}"${key === kunciResep(resep) ? " selected" : ""}>${esc(item.varian)} ${item.ukuranMl} ml</option>`;
   }).join("");
-  const biaya = rincianBiaya(data, resep);
-  const belumLengkap = biaya.some((item) => item.subtotal === null);
-  const total = biaya.reduce((sum, item) => sum + (item.subtotal ?? 0), 0);
-  const hargaJual = data.transaksi.length; // harga jual tidak disimpan dalam model aplikasi.
-  void hargaJual;
-
-  const baris = biaya.map((item) => `<div class="row">
-    <div><span class="n">${esc(item.nama)}</span><br><small>${item.jumlah} ${esc(item.satuan)} × ${item.hargaUnit === null ? "harga belum tersedia" : `${rupiah(item.hargaUnit)} / ${esc(item.satuan)}`}</small></div>
+  const hasil = hitungHpp(data, resep);
+  const belumLengkap = hasil.total === null;
+  const baris = hasil.biaya.map((item) => `<div class="row">
+    <div><span class="n">${esc(item.nama)}</span><br><small>${item.jumlah} ${esc(item.satuan)} × ${item.hargaUnit === null ? "harga belum diatur" : `${rupiah(item.hargaUnit)} / ${esc(item.satuan)}`}</small></div>
     <b>${item.subtotal === null ? "—" : rupiah(item.subtotal)}</b>
   </div>`).join("");
 
   return `<div class="bar-t"><h2>Harga pokok produksi (HPP)</h2></div>
     <div class="c">
       <div class="form"><label>Resep<select id="hp">${opsi}</select></label></div>
-      <p class="mut">HPP dihitung dari takaran satu resep dan harga pembelian terakhir yang dicatat pada tab Stok.</p>
+      <p class="mut">HPP per botol = jumlah tiap bahan dalam resep × harga modal acuan per ml/pcs. Harga acuan bisa diatur dari tab Stok → Atur harga HPP, dan diperbarui kapan saja mengikuti harga supplier/pasar. Harga tidak diambil otomatis dari internet.</p>
       ${baris || `<p class="mut">Resep ini belum memiliki komponen bahan.</p>`}
-      <div class="row"><span class="n">Total HPP per botol ${esc(resep.varian)} ${resep.ukuranMl} ml</span><b>${belumLengkap ? "Belum dapat dihitung" : rupiah(total)}</b></div>
-      ${belumLengkap ? `<p class="mut">Lengkapi harga pembelian terakhir untuk setiap bahan: catat stok masuk dan isi kolom Harga beli. HPP belum mencakup biaya lain seperti tenaga kerja atau kemasan yang tidak ada di resep.</p>` : `<p class="mut">HPP ini hanya mencakup bahan yang ada di resep. Harga jual belum dicatat di aplikasi, jadi profit dan margin belum dapat dihitung.</p>`}
+      <div class="row"><span class="n">Total HPP per botol ${esc(resep.varian)} ${resep.ukuranMl} ml</span><b>${belumLengkap ? "Belum dapat dihitung" : rupiah(hasil.total!)}</b></div>
+      ${belumLengkap ? `<p class="mut">Atur harga modal untuk setiap bahan resep melalui tab Stok → Atur harga HPP. Masukkan harga per ml untuk bahan cair atau per pcs untuk botol/kemasan. Untuk harga pembelian, isi stok masuk dengan total biaya pembelian; aplikasi menghitung harga per satuannya.</p>` : `<p class="mut">Perkiraan biaya bahan saja; belum termasuk tenaga kerja, listrik, dan biaya operasional lainnya.</p>`}
     </div>`;
 }
