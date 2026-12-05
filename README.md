@@ -1,4 +1,4 @@
-# HL Stock - Aplikasi Pengelolaan Stok Bahan Baku HL Parfum
+# Parfum Stock - Aplikasi Pengelolaan Stok Bahan Baku Parfum
 
 Proyek UAS Project Based Learning - Mata Kuliah Dasar Pemrograman
 Program Studi Teknologi Rekayasa Perangkat Lunak, Fakultas Vokasi, Universitas Brawijaya
