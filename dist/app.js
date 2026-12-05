@@ -390,7 +390,7 @@
   }
 
   // src/resep.ts
-  var UKURAN_VALID = [30, 50, 100];
+  var UKURAN_VALID = [15, 30, 50, 100, 150];
   function cariResep(data2, varian, ukuranMl) {
     for (const resep of data2.resep) {
       if (resep.varian.toLowerCase() === varian.trim().toLowerCase() && resep.ukuranMl === ukuranMl) {
@@ -402,7 +402,7 @@
   function simpanResep(data2, varian, ukuranMl, komponen) {
     if (varian.trim() === "") return { sukses: false, pesan: "Nama varian tidak boleh kosong." };
     if (!UKURAN_VALID.includes(ukuranMl)) {
-      return { sukses: false, pesan: "Ukuran botol harus 30, 50, atau 100 ml." };
+      return { sukses: false, pesan: "Ukuran botol harus 15, 30, 50, 100, atau 150ml." };
     }
     if (komponen.length === 0) return { sukses: false, pesan: "Resep minimal punya 1 bahan." };
     for (const k of komponen) {
@@ -658,8 +658,8 @@
     tampilToast(h.pesan);
     return h.sukses;
   }
-  function menuRacikan(data2, kunciResep, botolTeks) {
-    const [varian, ukuran] = kunciResep.split("|");
+  function menuRacikan(data2, kunciResep2, botolTeks) {
+    const [varian, ukuran] = kunciResep2.split("|");
     const n = parseAngkaPositif(botolTeks);
     if (n === null || n !== Math.floor(n)) return salah("Jumlah botol harus bilangan bulat lebih dari 0.");
     return catatRacikan(data2, varian, Number(ukuran), n, tanggalHariIni());
@@ -682,19 +682,75 @@
       return simpanResep(data2, v.v, Number(v.u), komponen);
     });
   }
-  async function menuHapusResep(data2, kunciResep) {
-    const [varian, ukuran] = kunciResep.split("|");
+  async function menuHapusResep(data2, kunciResep2) {
+    const [varian, ukuran] = kunciResep2.split("|");
     if (!await konfirmasi(`Hapus resep \u201C${varian} ${ukuran} ml\u201D?`, "Hapus")) return false;
     const h = hapusResep(data2, varian, Number(ukuran));
     tampilToast(h.pesan);
     return h.sukses;
   }
 
+  // src/hpp.ts
+  var rupiah = (angka) => new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0
+  }).format(angka);
+  function pembelianTerakhir(data2, idBahan) {
+    for (let i = data2.transaksi.length - 1; i >= 0; i--) {
+      const transaksi = data2.transaksi[i];
+      if (transaksi.idBahan === idBahan && transaksi.jenis === "MASUK") return transaksi;
+    }
+    return void 0;
+  }
+  function rincianBiaya(data2, resep) {
+    return resep.komponen.map((komponen) => {
+      const bahan = cariBahanById(data2, komponen.idBahan);
+      if (!bahan) {
+        return { nama: komponen.idBahan, jumlah: komponen.jumlah, satuan: "", hargaUnit: null, subtotal: null, catatan: "Bahan tidak ditemukan" };
+      }
+      const pembelian = pembelianTerakhir(data2, bahan.id);
+      if (!pembelian || !(pembelian.hargaBeli && pembelian.hargaBeli > 0) || !(pembelian.jumlah > 0)) {
+        return { nama: bahan.nama, jumlah: komponen.jumlah, satuan: bahan.satuan, hargaUnit: null, subtotal: null, catatan: "Harga pembelian belum dicatat" };
+      }
+      const hargaUnit = pembelian.hargaBeli / pembelian.jumlah;
+      return { nama: bahan.nama, jumlah: komponen.jumlah, satuan: bahan.satuan, hargaUnit, subtotal: komponen.jumlah * hargaUnit };
+    });
+  }
+  var kunciResep = (resep) => `${resep.varian}|${resep.ukuranMl}`;
+  function htmlHpp(data2, pilihan) {
+    if (!data2.resep.length) {
+      return `<div class="c empty">Belum ada resep untuk dihitung HPP-nya.<br><br><button class="btn" data-a="rnew">+ Buat resep</button></div>`;
+    }
+    const resep = data2.resep.find((item) => kunciResep(item) === pilihan) ?? data2.resep[0];
+    const opsi = data2.resep.map((item) => {
+      const key = kunciResep(item);
+      return `<option value="${esc(key)}"${key === kunciResep(resep) ? " selected" : ""}>${esc(item.varian)} ${item.ukuranMl} ml</option>`;
+    }).join("");
+    const biaya = rincianBiaya(data2, resep);
+    const belumLengkap = biaya.some((item) => item.subtotal === null);
+    const total = biaya.reduce((sum, item) => sum + (item.subtotal ?? 0), 0);
+    const hargaJual = data2.transaksi.length;
+    const baris = biaya.map((item) => `<div class="row">
+    <div><span class="n">${esc(item.nama)}</span><br><small>${item.jumlah} ${esc(item.satuan)} \xD7 ${item.hargaUnit === null ? "harga belum tersedia" : `${rupiah(item.hargaUnit)} / ${esc(item.satuan)}`}</small></div>
+    <b>${item.subtotal === null ? "\u2014" : rupiah(item.subtotal)}</b>
+  </div>`).join("");
+    return `<div class="bar-t"><h2>Harga pokok produksi (HPP)</h2></div>
+    <div class="c">
+      <div class="form"><label>Resep<select id="hp">${opsi}</select></label></div>
+      <p class="mut">HPP dihitung dari takaran satu resep dan harga pembelian terakhir yang dicatat pada tab Stok.</p>
+      ${baris || `<p class="mut">Resep ini belum memiliki komponen bahan.</p>`}
+      <div class="row"><span class="n">Total HPP per botol ${esc(resep.varian)} ${resep.ukuranMl} ml</span><b>${belumLengkap ? "Belum dapat dihitung" : rupiah(total)}</b></div>
+      ${belumLengkap ? `<p class="mut">Lengkapi harga pembelian terakhir untuk setiap bahan: catat stok masuk dan isi kolom Harga beli. HPP belum mencakup biaya lain seperti tenaga kerja atau kemasan yang tidak ada di resep.</p>` : `<p class="mut">HPP ini hanya mencakup bahan yang ada di resep. Harga jual belum dicatat di aplikasi, jadi profit dan margin belum dapat dihitung.</p>`}
+    </div>`;
+  }
+
   // src/index.ts
-  var NAMA = { stok: "Stok", racik: "Racik", belanja: "Belanja", laporan: "Laporan", riwayat: "Riwayat" };
+  var NAMA = { stok: "Stok", racik: "Racik", hpp: "HPP", belanja: "Belanja", laporan: "Laporan", riwayat: "Riwayat" };
   var data = muatData(JALUR_DATA);
   var tab = "stok";
   var pilihResep = "";
+  var pilihHpp = "";
   var periode = { a: tanggalHariIni().slice(0, 8) + "01", b: tanggalHariIni() };
   var el = (id) => document.getElementById(id);
   var ada = (id) => document.getElementById(id) !== null;
@@ -715,6 +771,7 @@
     const isi = {
       stok: () => htmlStok(data),
       racik: () => htmlRacik(data, pilihResep),
+      hpp: () => htmlHpp(data, pilihHpp),
       belanja: () => htmlBelanja(daftarBelanja(data)),
       laporan: () => htmlFilterLaporan(periode.a, periode.b),
       riwayat: () => htmlRiwayat(data)
@@ -779,6 +836,10 @@
         break;
       }
     }
+  });
+  document.addEventListener("change", (e) => {
+    const target = e.target;
+    if (target.id === "hp") pilihHpp = target.value;
   });
   document.addEventListener("input", (e) => {
     const id = e.target.id;
