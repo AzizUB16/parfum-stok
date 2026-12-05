@@ -5,7 +5,7 @@ import { DataAplikasi, HasilProses, KomponenResep, Resep, UkuranMl } from "./typ
 import { buatIdBaru, cariBahanById } from "./bahan";
 import { bulatkan } from "./validasi";
 
-const UKURAN_VALID: number[] = [30, 50, 100];
+const UKURAN_VALID: number[] = [15,30, 50, 100,150];
 
 export function cariResep(data: DataAplikasi, varian: string, ukuranMl: number): Resep | undefined {
   for (const resep of data.resep) {
@@ -34,7 +34,7 @@ export function simpanResep(
 ): HasilProses {
   if (varian.trim() === "") return { sukses: false, pesan: "Nama varian tidak boleh kosong." };
   if (!UKURAN_VALID.includes(ukuranMl)) {
-    return { sukses: false, pesan: "Ukuran botol harus 30, 50, atau 100 ml." };
+    return { sukses: false, pesan: "Ukuran botol harus 15, 30, 50, 100, atau 150ml." };
   }
   if (komponen.length === 0) return { sukses: false, pesan: "Resep minimal punya 1 bahan." };
 
