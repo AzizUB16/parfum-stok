@@ -9,14 +9,16 @@ import { buatLaporan, daftarBelanja } from "./laporan";
 import { tanggalHariIni, validasiTanggal } from "./validasi";
 import { menuHapusBahan, menuHapusResep, menuOpname, menuPemakaian, menuRacikan, menuStokMasuk, menuTambahBahan, menuTambahResep, menuUbahBahan } from "./menu";
 import { htmlBelanja, htmlFilterLaporan, htmlLaporan, htmlPratinjau, htmlRacik, htmlRingkasan, htmlRiwayat, htmlStok } from "./tampilan";
+import { htmlHpp } from "./hpp";
 import { tampilToast, tanyaForm } from "./input";
 
-type Tab = "stok" | "racik" | "belanja" | "laporan" | "riwayat";
-const NAMA: Record<Tab, string> = { stok: "Stok", racik: "Racik", belanja: "Belanja", laporan: "Laporan", riwayat: "Riwayat" };
+type Tab = "stok" | "racik" | "hpp" | "belanja" | "laporan" | "riwayat";
+const NAMA: Record<Tab, string> = { stok: "Stok", racik: "Racik", hpp: "HPP", belanja: "Belanja", laporan: "Laporan", riwayat: "Riwayat" };
 
 let data: DataAplikasi = muatData(JALUR_DATA);
 let tab: Tab = "stok";
 let pilihResep = "";
+let pilihHpp = "";
 const periode = { a: tanggalHariIni().slice(0, 8) + "01", b: tanggalHariIni() };
 
 const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -41,6 +43,7 @@ function gambar(): void {
   const isi: Record<Tab, () => string> = {
     stok: () => htmlStok(data),
     racik: () => htmlRacik(data, pilihResep),
+    hpp: () => htmlHpp(data, pilihHpp),
     belanja: () => htmlBelanja(daftarBelanja(data)),
     laporan: () => htmlFilterLaporan(periode.a, periode.b),
     riwayat: () => htmlRiwayat(data),
@@ -80,6 +83,11 @@ document.addEventListener("click", (e) => {
       break;
     }
   }
+});
+
+document.addEventListener("change", (e) => {
+  const target = e.target as HTMLElement;
+  if (target.id === "hp") pilihHpp = (target as HTMLSelectElement).value;
 });
 
 document.addEventListener("input", (e) => {
